@@ -1,31 +1,29 @@
 # Architecture
 
-## Purpose
+`PooledBufferWriter` implements `IBufferWriter<byte>`. It stores written data in a linked list of `BufferSegment` objects, each backed by an array rented from `ArrayPool<byte>`. Writes go into the current segment. When more room is needed, a new segment is rented and appended; bytes already written stay in their original arrays and are not copied.
 
-`Trysac.PooledBufferWriter` is a small, dependency-free .NET library: IBufferWriter over ArrayPool with segments, no copy on growth, safe return of buffers and a mode that finds leaks and late use
+The writer is single-threaded by contract. It tracks the written count, the current segment offset, and segment versions. `WrittenSequence` exposes the written bytes as a `ReadOnlySequence<byte>` over the segment chain.
 
-## Shape
+## Growth and segments
 
-```text
-caller code --> namespace Trysac.PooledBufferWriter (src/)
-                    |
-                    +-- static classes with pure functions; no I/O, no global mutable state
-                    +-- internal helpers (optional)
-```
+- `InitialSegmentSize` sets the first rented array size.
+- `MaximumSegmentSize` bounds a segment; a `sizeHint` above it throws `ArgumentOutOfRangeException`.
+- `MaxSegments` bounds the segment count; exceeding it throws `InvalidOperationException`.
+- `GetSpan`/`GetMemory` return space in the current segment. `Advance` moves the write position within the span/memory that was returned.
+- `Clear` keeps the first segment, returns the others to the pool, and resets the first segment's write position.
 
-- **Public API**: every `public` type and member of the assembly. `internal` types may change
-  without a major version.
-- **Errors**: invalid input throws an `ArgumentException` subclass of the library (such as
-  `BlankInputException`) documented with `<exception>`; null arguments throw
-  `ArgumentNullException`. The library never writes to the console or exits.
-- **Side effects**: none. If a feature needs I/O, accept a `Stream`, a `TextReader` or a small
-  interface instead of opening resources, and record the choice in an ADR.
+## Buffer ownership and disposal
 
-## Quality contract
+- `Dispose` returns every rented array to the configured `ArrayPool<byte>` once, marks the writer disposed, and suppresses finalization. A second `Dispose` does nothing.
+- After disposal, API calls that need the writer throw `ObjectDisposedException`.
+- `ClearOnReturn` optionally fills arrays with `0x00` before returning them.
+- `DiagnosisMode` optionally fills arrays with `0xDD` before returning them and causes stale memory obtained before the return to throw `InvalidOperationException` with `buffer was already returned`.
+- `Detach` copies all written bytes into a newly rented array, returns an `IMemoryOwner<byte>` owning that copy, clears the writer, and leaves it usable.
 
-`scripts/Check/` is the single definition of the gates; `fabrica.json` tells the factory and CI how
-to run it. See [TESTING.md](TESTING.md).
+## Leak tracking
 
-## Decisions
+With `LeakTracking.Enabled`, the writer captures a stack trace at construction. If the writer is finalized without `Dispose`, the finalizer raises the static `PooledBufferWriter.LeakDetected` event with a `BufferLeak` containing that stack trace and a UTC timestamp. Leak tracking is diagnostic; it does not make disposal deterministic.
 
-Architecture decisions are recorded in [decisions/](decisions/) as numbered ADRs.
+## Stream copies
+
+`CopyTo`, `CopyToAsync`, and `ToStreamAsync` walk the written segments in order and write them to the destination stream. `ToStreamAsync` and `CopyToAsync` observe the supplied `CancellationToken`. A null stream throws `ArgumentNullException`; a disposed writer throws `ObjectDisposedException`.
