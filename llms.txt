@@ -1,16 +1,15 @@
 # pooled-buffer-writer
 
-> IBufferWriter over ArrayPool with segments, no copy on growth, safe return of buffers and a mode that finds leaks and late use NuGet package `Trysac.PooledBufferWriter`, namespace `Trysac.PooledBufferWriter`, MIT
-> licensed, .NET >= 10, base class library only.
+> `IBufferWriter<byte>` over `ArrayPool<byte>` with segments, no copy on growth, safe return of buffers, and a mode that finds leaks and late use. NuGet package `Trysac.PooledBufferWriter`, namespace `Trysac.PooledBufferWriter`, MIT licensed, .NET >= 10, base class library only.
 
 ## Docs
 
-- [README](README.md): problem, install, usage example
-- [AGENTS](AGENTS.md): commands, folder map, conventions, limits
-- [Architecture](docs/ARCHITECTURE.md): shape of the library and its public API
-- [Testing](docs/TESTING.md): how to run and extend the tests
+- [README](README.md): problem, install, usage example, public API
+- [Architecture](docs/ARCHITECTURE.md): segments, ownership, leak tracking, stream copies
+- [Project](docs/PROJECT.md): objective, scope, out of scope
+- [Security](docs/SECURITY.md): threat model and limits
+- [Testing](docs/TESTING.md): test files and what they cover
 
 ## Optional
 
 - [Stack](docs/STACK.md): tools used and discarded
-- [Changelog](CHANGELOG.md): release history

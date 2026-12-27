@@ -9,4 +9,5 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Added PooledBufferWriter, a segmented IBufferWriter over ArrayPool with leak detection, diagnosis poisoning, clear-on-return, and high-performance reuse.
 - Initial project structure from the factory utility template.

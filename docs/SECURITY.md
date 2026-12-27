@@ -1,27 +1,18 @@
-# Security notes
+# Security
 
-## Threat model
+## Defended
 
-`Trysac.PooledBufferWriter` is a pure library without I/O. The main risks are:
+- `PooledBufferOptions.ClearOnReturn` fills arrays with `0x00` before returning them to the pool, so a later renter does not see the previous bytes from that writer.
+- `PooledBufferOptions.DiagnosisMode` fills returned arrays with `0xDD` and keeps a version check on spans/memory obtained through `GetSpan`/`GetMemory`; using stale memory after the buffer was returned throws `InvalidOperationException` with `buffer was already returned`. The `0xDD` pattern makes late reads visible in diagnostic builds.
+- `Dispose` returns each rented array to the `ArrayPool<byte>` once and marks the writer disposed; later calls to `GetSpan`, `GetMemory`, `Advance`, `WrittenSequence`, `CopyTo`, `CopyToAsync`, or `Detach` throw `ObjectDisposedException`.
+- With `LeakTracking.Enabled`, a writer collected without `Dispose` raises the static `PooledBufferWriter.LeakDetected` event from the finalizer. `BufferLeak.StackTrace` is the stack captured when the writer was constructed, and `BufferLeak.Timestamp` is the UTC detection time.
 
-- **Supply chain**: a compromised NuGet package, SDK or CI action. Mitigation: base class library
-  only, every package pinned to an exact version with a committed `packages.lock.json` restored in
-  locked mode, `dotnet list package --vulnerable` (the NuGet advisory database) and OSV-Scanner over
-  the lock files in the gates, Dependabot weekly updates, actions pinned by commit SHA, minimal
-  workflow permissions, the SDK pinned in `global.json`.
-- **Leaked secrets**: tokens committed by mistake. Mitigation: `gitleaks` runs in the local gates
-  and in CI; `.env` files are git-ignored.
-- **Insecure code**: command injection, unsafe deserialization, disabled TLS validation.
-  Mitigation: the .NET analyzers (`latest-recommended`, including the security rules) and nullable
-  warnings as errors, and the factory's Semgrep rules (`.semgrep/factory-rules.yml`, `nosemgrep`
-  ignored); fix the code instead of silencing it.
-- **Untrusted input**: callers may pass hostile strings. Mitigation: validate input and throw
-  explicit, documented exceptions; never deserialize untrusted bytes with `BinaryFormatter`;
-  never start a shell with untrusted data.
+## Not defended
 
-## Publishing
-
-Releases are git tags; publishing to nuget.org needs an account and an API key, which are never
-stored in the repository.
-
-To report a vulnerability, see [SECURITY.md](../SECURITY.md).
+- The writer is not thread-safe. Concurrent use can corrupt the segment list or return the same array more than once; callers must serialize access.
+- No encryption or access control is provided. Do not store secrets in the writer unless the surrounding system protects them.
+- `ClearOnReturn` and `DiagnosisMode` are opt-in; with default options, returned arrays are not cleared by this writer. The `ArrayPool<byte>` may return an array that still contains previous data.
+- `DiagnosisMode` is a diagnostic aid, not a secure erase: it writes `0xDD`, not a cryptographic wipe, and only applies to arrays returned by this writer.
+- Leak detection depends on finalization and `GC.Collect`; it is not a deterministic guarantee that every leak is reported.
+- `Detach` copies data to a newly rented array and transfers ownership to the returned `IMemoryOwner<byte>`. The caller is responsible for disposing that owner and for clearing or protecting the copied data.
+- Exceptions and the `LeakDetected` event can include stack traces. Treat that diagnostic information as sensitive if the host treats stack traces as sensitive.

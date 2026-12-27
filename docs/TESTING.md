@@ -3,34 +3,27 @@
 ## Running
 
 ```sh
-dotnet test Library.sln                # xUnit and FsCheck tests
-dotnet run --project scripts/Check --  # every gate, as CI and the factory run it
+dotnet test Library.sln
 ```
 
 ## Policy
 
-- Line coverage of the library (measured by coverlet) must stay at or above 80 %; the gate fails
-  below it. Files that a source generator writes (`*.g.cs`, `*.generated.cs`) do not count.
-- Tests exercise the public API. They assert every observable effect: returned values, thrown
-  exceptions (`Assert.Throws`) and their messages.
-- Property tests (FsCheck `[Property]`) state invariants such as idempotence or round trips.
-- Each bug fix starts with a failing test that reproduces it.
-- Tests are deterministic: no network, no wall clock, no dependence on test order.
+- Tests exercise the public API and assert observable effects: returned values, thrown exceptions and their messages.
+- The property test uses FsCheck `[Property]` and compares random write/clear/read sequences with `MemoryStream`.
+- The suite includes acceptance cases for segment growth without copying, bounds checks, disposal and use-after-dispose, `Clear`/`clearOnReturn`, leak detection forced with `GC.Collect`, diagnosis-mode poisoning and version checks, stream copying, `Detach`, and `Utf8JsonWriter` output.
+- Tests use no network and no remote service.
 
 ## Tiers
 
-- Local tier (every gate run, coverage measured here): unit and property tests, plus conformance
-  on small fixtures kept in the repository.
-- CI tier: conformance that needs an external tool or a download. Mark the test class or method
-  with `[Trait("Category", "conformance")]`; the tests gate filters the trait out
-  (`Category!=conformance`) unless `scripts/Check` runs with `FABRICA_CI=1`, while the lint gate
-  always compiles it. The CI `conformance` job sets `FABRICA_CI=1` and runs the full suite. Tools
-  are installed by the optional `ci/conformance-setup.sh` (bash, CI only; verify every download
-  against a pinned SHA-256), and tests return early with a clear message when their tool is
-  missing.
+The repository contains a single local test project, `tests/Library.Tests.csproj`, with two test files:
+
+- `tests/PooledBufferWriterTests.cs` — example-based tests for the public API and acceptance behaviour.
+- `tests/PooledBufferWriterPropertiesTests.cs` — FsCheck property tests that compare random write/clear/read sequences with `MemoryStream` (300 cases).
+
+No separate conformance tier or external-tool test setup is present in the repository.
 
 ## Layout
 
-Tests live in `tests/` in the namespace `Trysac.PooledBufferWriter.Tests`, one `*Tests.cs` class per
-area. Fixtures and golden files go in `tests/fixtures/` and are copied next to the test assembly
-(read them from `AppContext.BaseDirectory`).
+- `tests/Library.Tests.csproj` — test project.
+- `tests/PooledBufferWriterTests.cs` — unit/acceptance tests.
+- `tests/PooledBufferWriterPropertiesTests.cs` — property-based tests.
